@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Purity Test</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --card: #101821;
+      --muted: #9db0c1;
+      --text: #e7f0f7;
+      --accent: #4cc9f0;
+      --accent-2: #80ffdb;
+      --border: #1f2a36;
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 10% -10%, #14202b 0, transparent 70%),
+                  radial-gradient(1000px 500px at 100% 0, #0e1620 0, transparent 60%),
+                  var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 900px; margin: 32px auto; padding: 0 16px;
+    }
+    header { display: grid; gap: 8px; margin-bottom: 16px; }
+    h1 { font-size: clamp(1.5rem, 3vw, 2.25rem); margin: 0; }
+    p.lede { color: var(--muted); margin: 0; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.0));
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .controls .btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text); padding: 8px 12px; border-radius: 12px;
+      cursor: pointer; transition: transform .05s ease, background .2s ease;
+    }
+    .controls .btn:hover { background: #13202b; }
+    .controls .btn:active { transform: translateY(1px); }
+    .search { flex: 1 1 220px; }
+    .search input {
+      width: 100%; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+    }
+    .stats { color: var(--muted); font-size: .95rem; }
+    .score {
+      display: grid; gap: 4px; margin: 12px 0 4px 0;
+    }
+    .score strong { font-size: 1.25rem; }
+    .progress {
+      width: 100%; height: 10px; background: #0e141b; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
+    }
+    .progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .2s ease; }
+    ul#questions { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+    li.q {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; gap: 8px; align-items: flex-start;
+    }
+    label { cursor: pointer; }
+    footer { margin-top: 18px; color: var(--muted); font-size: .9rem; }
+    .tiny { font-size: .8rem; color: var(--muted); }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>BBYO Purity Test</h1>
+      <p class="lede">Select all the items you have done. Your score scales to 100 based on how many you check.</p>
+    </header>
+
+    <div class="card">
+      <div class="controls">
+        <div class="search"><input id="search" type="search" placeholder="Filter questions… (e.g., travel, school, food)" aria-label="Filter questions" /></div>
+        <button id="selectNone" class="btn" type="button">Clear all</button>
+        <button id="selectAllVisible" class="btn" type="button">Select all (visible)</button>
+        <button id="shuffle" class="btn" type="button">Shuffle</button>
+        <span class="stats" id="stats"></span>
+      </div>
+
+      <div class="score">
+        <strong id="scoreText" aria-live="polite">Score: 100</strong>
+        <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+        <span class="tiny">Score = 100 − (Checked ÷ Total) × 100<span id="scaleNote" class="pill"></span></span>
+      </div>
+
+      <ul id="questions" aria-label="Questions list"></ul>
+
+      <footer>
+        <p>hello</p>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const PLACEHOLDERS = [
+        "Been outside of hotel after curfew",
+        "Been found in room with alcohol, drugs, or edibles",
+        "Been caught drinking or using drugs",
+        "Been caught engaging in consentual sexual activity in a non-program space/sleeping area/non-public area",
+        "Bullying of other teens",
+        "Leaving a BBYO program venue without permission of staff",
+        "Unable to follow program rules",
+        "Been Defiant, disrespectful towards staff",
+        "Caused intentional or reckless damage to hotel property",
+        "Been found outside of room after curfew",
+        "Caught vaping",
+        "Caught smoking cigarettes"//,
+
+        // "Called dissent in international business meeting",
+        // "Door-Dashed food into convention",
+        // "Kissed at convention",
+        // "Made out at convention",
+        
+        
+    ];
+
+    // ——— Logic ———
+    const list = document.getElementById('questions');
+    const scoreText = document.getElementById('scoreText');
+    const progressBar = document.getElementById('progressBar');
+    const stats = document.getElementById('stats');
+    const scaleNote = document.getElementById('scaleNote');
+    const searchInput = document.getElementById('search');
+
+    let questions = [...PLACEHOLDERS];
+
+    function render(items) {
+      list.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      items.forEach((q, i) => {
+        const li = document.createElement('li');
+        li.className = 'q';
+        const id = 'q_' + i + '_' + Math.random().toString(36).slice(2);
+        li.innerHTML = `
+          <input type="checkbox" id="${id}" />
+          <label for="${id}">${q}</label>
+        `;
+        frag.appendChild(li);
+      });
+      list.appendChild(frag);
+      update();
+    }
+
+    function getState() {
+      const boxes = list.querySelectorAll('input[type="checkbox"]');
+      const total = boxes.length;
+      const checked = Array.from(boxes).filter(b => b.checked && b.offsetParent !== null).length; // visible checked
+      const checkedAll = Array.from(boxes).filter(b => b.checked).length; // all checked
+      return { boxes, total, checkedVisible: checked, checkedAll };
+    }
+
+    function scoreFrom(checked, total) {
+      if (total === 0) return 100;
+      const scaled = 100 - (checked / total) * 100;
+      return Math.round(scaled);
+    }
+
+    function update() {
+      const { total, checkedAll } = getState();
+      const s = scoreFrom(checkedAll, total);
+      scoreText.textContent = `Score: ${s}`;
+      progressBar.style.width = `${100 - s}%`;
+      stats.textContent = `Checked ${checkedAll} of ${total}`;
+      scaleNote.textContent = `${total} items`;
+      updateHash();
+    }
+
+    function clearAll() {
+      getState().boxes.forEach(b => b.checked = false);
+      update();
+    }
+
+    function selectAllVisible() {
+      const boxes = list.querySelectorAll('input[type="checkbox"]');
+      boxes.forEach(b => { if (b.offsetParent !== null) b.checked = true; });
+      update();
+    }
+
+    function shuffle() {
+      for (let i = questions.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [questions[i], questions[j]] = [questions[j], questions[i]];
+      }
+      render(questions);
+    }
+
+    function filterList(query) {
+      const q = query.trim().toLowerCase();
+      const items = list.querySelectorAll('li.q');
+      items.forEach(li => {
+        const text = li.textContent.toLowerCase();
+        li.style.display = text.includes(q) ? '' : 'none';
+      });
+    }
+
+    // ——— Permalinks (encode checked indices in URL hash) ———
+    function updateHash() {
+      const boxes = list.querySelectorAll('input[type="checkbox"]');
+      const checkedIdx = [];
+      boxes.forEach((b, idx) => { if (b.checked) checkedIdx.push(idx); });
+      const hash = checkedIdx.join(',');
+      if (location.hash.slice(1) !== hash) {
+        history.replaceState(null, '', '#' + hash);
+      }
+    }
+    function applyHash() {
+      const hash = location.hash.slice(1);
+      if (!hash) return;
+      const set = new Set(hash.split(',').map(x => parseInt(x, 10)).filter(n => Number.isInteger(n)));
+      const boxes = list.querySelectorAll('input[type="checkbox"]');
+      boxes.forEach((b, idx) => b.checked = set.has(idx));
+      update();
+    }
+
+    // ——— Events ———
+    list.addEventListener('change', update);
+    document.getElementById('selectNone').addEventListener('click', clearAll);
+    document.getElementById('selectAllVisible').addEventListener('click', selectAllVisible);
+    document.getElementById('shuffle').addEventListener('click', shuffle);
+    searchInput.addEventListener('input', (e) => filterList(e.target.value));
+    window.addEventListener('hashchange', applyHash);
+
+    // Initial render
+    render(questions);
+    applyHash();
+  </script>
+</body>
+</html>
